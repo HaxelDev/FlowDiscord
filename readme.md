@@ -11,7 +11,7 @@ First, download FlowLib: [https://github.com/HaxelDev/FlowLib](https://github.co
 Then install FlowDiscord via FlowLib:
 
 ```bash
-flowlib install FlowDiscord <repo-url> 1.0.0
+flowlib install FlowDiscord https://github.com/HaxelDev/FlowDiscord 1.0.0
 ```
 
 After that, import it in your project!
