@@ -1,0 +1,146 @@
+let FlowDiscord = {
+    ws: null,
+    token: null,
+    intents: 0,
+    baseIntents: 0,
+
+    onReady: null,
+    onMessage: null,
+
+    new: func(t) {
+        FlowDiscord.token = t
+        FlowDiscord.baseIntents = IntentUtil.fromArray([
+            Intents.GUILD_MESSAGES,
+            Intents.DIRECT_MESSAGES,
+            Intents.MESSAGE_CONTENT
+        ])
+        FlowDiscord.intents = FlowDiscord.baseIntents
+        return FlowDiscord
+    },
+
+    setIntents: func(extraArr) {
+        let extra = IntentUtil.fromArray(extraArr)
+        FlowDiscord.intents = FlowDiscord.baseIntents + extra
+    },
+
+    connect: func() {
+        let url = "https://discord.com/api/v10/gateway/bot"
+        let response = Http().get(url, { "Authorization": "Bot {FlowDiscord.token}" })
+
+        try {
+            let js = Json().parse(response)
+            let wsUrl = js.url
+            FlowDiscord.ws = WebSocket().connect("{wsUrl}/?v=10&encoding=json", FlowDiscord._handlers())
+        } catch e {
+            print("Parsing gateway info failed: {e}")
+        }
+    },
+
+    sendMessage: func(channelId, content) {
+        let message = { content: content, tts: false }
+        Http().post(
+            "https://discord.com/api/v10/channels/{channelId}/messages",
+            Json().stringify(message),
+            {
+                "Authorization": "Bot {FlowDiscord.token}",
+                "Content-Type": "application/json"
+            }
+        )
+    },
+
+    replyMessage: func(channelId, messageId, content) {
+        let message = {
+            content: content,
+            tts: false,
+            message_reference: { message_id: messageId }
+        }
+        Http().post(
+            "https://discord.com/api/v10/channels/{channelId}/messages",
+            Json().stringify(message),
+            {
+                "Authorization": "Bot {FlowDiscord.token}",
+                "Content-Type": "application/json"
+            }
+        )
+    },
+
+    sendEmbed: func(channelId, content, embed, isReply = false, replyToId = null) {
+        let message = {
+            content: content,
+            tts: false
+        }
+        message.embeds = [embed]
+        if isReply {
+            message.message_reference = { message_id: replyToId }
+        }
+        Http().post(
+            "https://discord.com/api/v10/channels/" + channelId + "/messages",
+            Json().stringify(message),
+            {
+                "Authorization": "Bot " + FlowDiscord.token,
+                "Content-Type": "application/json"
+            }
+        )
+    },
+
+    sendDM: func(userId, content) {
+        let body = { recipient_id: userId }
+        let channel = Http().post(
+            "https://discord.com/api/v10/users/@me/channels",
+            Json().stringify(body),
+            { "Authorization": "Bot {FlowDiscord.token}", "Content-Type": "application/json" }
+        )
+        let js = Json().parse(channel)
+        call FlowDiscord.sendMessage(js.id, content)
+    },
+
+    _handlers: func() {
+        return {
+            onOpen: func() {},
+            onMessage: func(msg) {
+                let data = Json().parse(msg)
+                let op = data.op
+                let t = data.t
+                let d = data.d
+                let s = data.s
+
+                if op == 10 {
+                    let heartbeatInterval = d.heartbeat_interval
+                    call interval(heartbeatInterval, func() {
+                        let hb = { op: 1, d: s }
+                        WebSocket().send(FlowDiscord.ws, Json().stringify(hb))
+                    })
+
+                    let identify = {
+                        op: 2,
+                        d: {
+                            token: "Bot {FlowDiscord.token}",
+                            intents: FlowDiscord.intents,
+                            properties: {
+                                $os: "linux",
+                                $browser: "mybot",
+                                $device: "mybot"
+                            }
+                        }
+                    }
+                    WebSocket().send(FlowDiscord.ws, Json().stringify(identify))
+                } else if op == 0 {
+                    if t == "READY" {
+                        if FlowDiscord.onReady != null {
+                            call FlowDiscord.onReady()
+                        }
+                    } else if t == "MESSAGE_CREATE" {
+                        if FlowDiscord.onMessage != null {
+                            call FlowDiscord.onMessage(d)
+                        }
+                    }
+                } else if op == 1 {
+                    let hb = { op: 1, d: s }
+                    WebSocket().send(FlowDiscord.ws, Json().stringify(hb))
+                }
+            },
+            onClose: func(code) {},
+            onError: func(err) {}
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "src": "src",
+  "name": "FlowDiscord",
+  "description": "A lightweight Discord library for Flow, providing easy access to the Discord Gateway and API.",
+  "version": "1.0.0"
+}
